@@ -46,6 +46,36 @@
     }
     .card h3 { margin: 0 0 12px; font-size: 1.05rem; color: #0b3d91; }
 
+    /* Tombol Kategori Pencarian Langsung */
+    .kat-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 600px) {
+      .kat-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .kat-btn {
+      padding: 10px 8px;
+      border: 1px solid var(--border);
+      background: #f8f9fa;
+      color: var(--text);
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: 0.15s;
+      text-align: center;
+    }
+    .kat-btn:hover { background: #e8f0fe; border-color: #a6c8ff; }
+    .kat-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      box-shadow: 0 2px 5px rgba(15, 98, 254, 0.25);
+    }
+
     .form-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; margin-bottom: 12px; }
     .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 600px) {
@@ -54,10 +84,10 @@
 
     label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--muted); }
     select, input, textarea {
-      width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+      width: 100%; padding: 11px 12px; border: 1px solid var(--border);
       border-radius: 6px; font-size: 0.95rem; outline: none;
     }
-    select:focus, input:focus, textarea:focus { border-color: var(--primary); }
+    select:focus, input:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(15, 98, 254, 0.15); }
 
     .file-drop {
       border: 2px dashed #a6c8ff; background: #f8fbff; padding: 16px;
@@ -121,28 +151,27 @@
 
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('cari', this)">🔍 Info & Lokasi</button>
-      <button class="tab-btn" onclick="switchTab('update', this)">🛠️ Update & Download JSON (Admin)</button>
+      <button class="tab-btn" onclick="switchTab('update', this)">🛠️ Update & Download</button>
     </div>
 
     <!-- TAB 1: PENCARIAN -->
     <div id="tab-cari">
       <div class="card">
         <form id="searchForm" onsubmit="cariData(event)">
-          <div class="form-grid">
-            <div>
-              <label for="kategori">🎯 Dasar Pencarian</label>
-              <select id="kategori">
-                <option value="IDPEL">IDPEL</option>
-                <option value="NAMA">NAMA</option>
-                <option value="NOMOR METER">NOMOR METER</option>
-                <option value="SEMUA KOLOM">SEMUA KOLOM</option>
-              </select>
-            </div>
-            <div>
-              <label for="kataKunci">🔍 Kata Kunci</label>
-              <input type="text" id="kataKunci" placeholder="Contoh: 1302975 atau nama pelanggan..." required />
-            </div>
+          <label>🎯 Pilih Dasar Pencarian (Ketuk untuk langsung mengetik):</label>
+          <div class="kat-grid">
+            <button type="button" class="kat-btn active" onclick="pilihKategori('IDPEL', this)">IDPEL</button>
+            <button type="button" class="kat-btn" onclick="pilihKategori('NOMOR METER', this)">NOMOR METER</button>
+            <button type="button" class="kat-btn" onclick="pilihKategori('NAMA', this)">NAMA</button>
+            <button type="button" class="kat-btn" onclick="pilihKategori('SEMUA KOLOM', this)">SEMUA KOLOM</button>
           </div>
+          <input type="hidden" id="kategori" value="IDPEL" />
+
+          <div style="margin-bottom: 12px;">
+            <label for="kataKunci" id="labelKunci">🔍 Masukkan IDPEL:</label>
+            <input type="text" id="kataKunci" inputmode="numeric" placeholder="Ketik angka IDPEL (contoh: 1302975)..." required />
+          </div>
+
           <button type="submit" id="btnCari" class="btn">⚡ Cari Data</button>
         </form>
       </div>
@@ -151,7 +180,7 @@
       <div id="hasilCari"></div>
     </div>
 
-    <!-- TAB 2: UPDATE & DOWNLOAD JSON ADMIN -->
+    <!-- TAB 2: UPDATE & DOWNLOAD -->
     <div id="tab-update" class="hidden">
       <div id="adminLock" class="card">
         <label for="adminPwd">🔒 Masukkan Password Admin</label>
@@ -237,6 +266,38 @@
       btn.classList.add("active");
       document.getElementById("tab-cari").classList.toggle("hidden", tab !== "cari");
       document.getElementById("tab-update").classList.toggle("hidden", tab !== "update");
+    }
+
+    // Pilih kategori langsung masuk ke kotak pencarian
+    function pilihKategori(nilai, btn) {
+      document.getElementById("kategori").value = nilai;
+      document.querySelectorAll(".kat-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+
+      const inputEl = document.getElementById("kataKunci");
+      const labelEl = document.getElementById("labelKunci");
+
+      if (nilai === "IDPEL") {
+        labelEl.textContent = "🔍 Masukkan IDPEL:";
+        inputEl.placeholder = "Ketik angka IDPEL (contoh: 1302975)...";
+        inputEl.setAttribute("inputmode", "numeric");
+      } else if (nilai === "NOMOR METER") {
+        labelEl.textContent = "🔍 Masukkan Nomor Meter:";
+        inputEl.placeholder = "Ketik nomor KWH meter...";
+        inputEl.setAttribute("inputmode", "numeric");
+      } else if (nilai === "NAMA") {
+        labelEl.textContent = "🔍 Masukkan Nama Pelanggan:";
+        inputEl.placeholder = "Ketik nama pelanggan...";
+        inputEl.setAttribute("inputmode", "text");
+      } else {
+        labelEl.textContent = "🔍 Masukkan Kata Kunci (Semua Kolom):";
+        inputEl.placeholder = "Ketik IDPEL, nama, alamat, atau nomor meter...";
+        inputEl.setAttribute("inputmode", "text");
+      }
+
+      // Langsung fokus ke kolom pencarian
+      inputEl.focus();
+      inputEl.select();
     }
 
     function getTanggalStr() {
