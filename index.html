@@ -9,6 +9,8 @@
     :root {
       --primary: #0f62fe;
       --primary-hover: #0353e9;
+      --secondary: #393939;
+      --secondary-hover: #4c4c4c;
       --bg: #f4f6f9;
       --card: #ffffff;
       --text: #161616;
@@ -42,9 +44,13 @@
       background: var(--card); border: 1px solid var(--border); border-radius: 10px;
       padding: 18px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.04);
     }
+    .card h3 { margin: 0 0 12px; font-size: 1.05rem; color: #0b3d91; }
 
     .form-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; margin-bottom: 12px; }
-    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 600px) {
+      .form-grid, .btn-grid { grid-template-columns: 1fr; }
+    }
 
     label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--muted); }
     select, input, textarea {
@@ -53,6 +59,12 @@
     }
     select:focus, input:focus, textarea:focus { border-color: var(--primary); }
 
+    .file-drop {
+      border: 2px dashed #a6c8ff; background: #f8fbff; padding: 16px;
+      border-radius: 8px; text-align: center; margin-bottom: 14px;
+    }
+    .file-drop input[type="file"] { border: none; padding: 6px 0; background: transparent; }
+
     .btn {
       width: 100%; padding: 12px; border: none; border-radius: 6px;
       background: var(--primary); color: #fff; font-weight: 600; font-size: 0.95rem;
@@ -60,6 +72,8 @@
     }
     .btn:hover { background: var(--primary-hover); }
     .btn:disabled { background: #a6c8ff; cursor: not-allowed; }
+    .btn-secondary { background: var(--secondary); }
+    .btn-secondary:hover { background: var(--secondary-hover); }
     .btn-map { background: #198038; margin-top: 12px; }
     .btn-map:hover { background: #0e6027; }
 
@@ -102,12 +116,12 @@
   <div class="container">
     <header>
       <h1>📍 Info Data & Lokasi Pelanggan</h1>
-      <p>Pencarian data master pelanggan (dataplg3) & update koordinat</p>
+      <p>Pencarian data master pelanggan (dataplg3) & kelola koordinat JSON</p>
     </header>
 
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('cari', this)">🔍 Info & Lokasi</button>
-      <button class="tab-btn" onclick="switchTab('update', this)">🛠️ Update Lokasi (Admin)</button>
+      <button class="tab-btn" onclick="switchTab('update', this)">🛠️ Update & Download JSON (Admin)</button>
     </div>
 
     <!-- TAB 1: PENCARIAN -->
@@ -137,39 +151,70 @@
       <div id="hasilCari"></div>
     </div>
 
-    <!-- TAB 2: UPDATE LOKASI ADMIN -->
+    <!-- TAB 2: UPDATE & DOWNLOAD JSON ADMIN -->
     <div id="tab-update" class="hidden">
       <div id="adminLock" class="card">
         <label for="adminPwd">🔒 Masukkan Password Admin</label>
         <input type="password" id="adminPwd" placeholder="Password..." style="margin-bottom: 10px;" />
-        <button class="btn" onclick="cekPassword()">Buka Menu Update</button>
+        <button class="btn" onclick="cekPassword()">Buka Menu Admin</button>
         <div id="pwdError" style="margin-top: 10px;"></div>
       </div>
 
-      <div id="adminPanel" class="card hidden">
-        <div class="alert alert-info">
-          <b>Cara pakai:</b> Di Back Office ubah tampilan ke <b>100 / page</b>, blok baris tabel → <b>Ctrl+C</b>,
-          lalu <b>Ctrl+V</b> di kotak bawah ini. Bisa langsung paste beberapa halaman sekaligus.
+      <div id="adminPanel" class="hidden">
+        <!-- BAGIAN 1: UPLOAD / PARSE KOORDINAT -->
+        <div class="card">
+          <h3>🚀 Upload / Update Koordinat ke Supabase</h3>
+          <div class="alert alert-info">
+            <b>Pilih salah satu cara:</b><br/>
+            1. <b>Upload File JSON</b> (bisa pilih banyak file `.json` sekaligus).<br/>
+            2. <b>Paste Teks JSON</b> atau <b>Copas Tabel Back Office</b> di kotak bawah.
+          </div>
+
+          <div class="file-drop">
+            <label for="jsonFileInput" style="color:#0043ce; margin-bottom:4px;">📂 Upload File JSON (Bisa Banyak File Sekaligus)</label>
+            <input type="file" id="jsonFileInput" accept=".json,application/json" multiple onchange="handleJsonFiles(this.files)" />
+          </div>
+
+          <label for="rawPaste">📋 Atau Tempel (Paste) Teks JSON / Copas Tabel Back Office:</label>
+          <textarea id="rawPaste" rows="7" placeholder='Tempel JSON [{"IDPEL":"52405...","KOORDINAT X":"-7.68","KOORDINAT Y":"110.54"}] atau copas tabel Back Office...' oninput="parseInputText()"></textarea>
+
+          <div id="parseStatus" style="margin-top: 12px;"></div>
+          <div id="previewContainer" class="hidden">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>No</th><th>IDPEL</th><th>KOORDINAT X (Lat)</th><th>KOORDINAT Y (Lon)</th></tr>
+                </thead>
+                <tbody id="previewBody"></tbody>
+              </table>
+            </div>
+            <div class="btn-grid">
+              <button id="btnUpload" class="btn" onclick="uploadKoordinat()">🚀 Upload ke Supabase</button>
+              <button id="btnDownloadParsed" class="btn btn-secondary" onclick="downloadParsedJson()">💾 Download Hasil Parse (.json)</button>
+            </div>
+            <div id="uploadProgressWrap" class="hidden">
+              <div class="progress-wrap"><div id="uploadProgressBar" class="progress-bar"></div></div>
+              <div id="uploadStatusText" style="font-size: 0.85rem; color: var(--muted);"></div>
+            </div>
+          </div>
         </div>
 
-        <label for="rawPaste">📋 Tempel (Paste) Data Tabel Back Office:</label>
-        <textarea id="rawPaste" rows="8" placeholder="524050160368&#9;202612&#9;HBABCKB&#9;087&#9;00&#9;-7.688829&#9;110.5496598..." oninput="parseBackOffice()"></textarea>
-
-        <div id="parseStatus" style="margin-top: 12px;"></div>
-        <div id="previewContainer" class="hidden">
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>No</th><th>IDPEL</th><th>KOORDINAT X (Lat)</th><th>KOORDINAT Y (Lon)</th></tr>
-              </thead>
-              <tbody id="previewBody"></tbody>
-            </table>
+        <!-- BAGIAN 2: DOWNLOAD / BACKUP JSON DARI SUPABASE -->
+        <div class="card">
+          <h3>📥 Download / Backup JSON dari Supabase (`dataplg3`)</h3>
+          <div class="form-grid">
+            <div>
+              <label for="modeDownload">Pilih Isi File JSON:</label>
+              <select id="modeDownload">
+                <option value="koordinat">Hanya Koordinat (IDPEL, KOORDINAT X, KOORDINAT Y)</option>
+                <option value="semua">Semua Kolom (Full Master dataplg3)</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+              <button id="btnDownloadDb" class="btn btn-secondary" onclick="downloadJsonSupabase()">📥 Download JSON dari Supabase</button>
+            </div>
           </div>
-          <button id="btnUpload" class="btn" onclick="uploadKoordinat()">🚀 Upload & Update Koordinat ke Supabase</button>
-          <div id="uploadProgressWrap" class="hidden">
-            <div class="progress-wrap"><div id="uploadProgressBar" class="progress-bar"></div></div>
-            <div id="uploadStatusText" style="font-size: 0.85rem; color: var(--muted);"></div>
-          </div>
+          <div id="downloadDbStatus" style="font-size: 0.88rem; color: var(--muted);"></div>
         </div>
       </div>
     </div>
@@ -192,6 +237,24 @@
       btn.classList.add("active");
       document.getElementById("tab-cari").classList.toggle("hidden", tab !== "cari");
       document.getElementById("tab-update").classList.toggle("hidden", tab !== "update");
+    }
+
+    function getTanggalStr() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+    }
+
+    function triggerJsonDownload(dataObj, filename) {
+      const blob = new Blob([JSON.stringify(dataObj, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
     }
 
     // ==========================================
@@ -261,7 +324,6 @@
           }
         }
 
-        // Validasi koordinat (otomatis deteksi jika X & Y tertukar)
         let lat = null, lon = null;
         const kx = row["KOORDINAT X"];
         const ky = row["KOORDINAT Y"];
@@ -296,7 +358,7 @@
     }
 
     // ==========================================
-    // FUNGSI ADMIN & UPDATE LOKASI
+    // FUNGSI ADMIN & PARSER JSON / COPAS
     // ==========================================
     function cekPassword() {
       const val = document.getElementById("adminPwd").value;
@@ -308,19 +370,121 @@
       }
     }
 
-    function parseBackOffice() {
-      const text = document.getElementById("rawPaste").value;
+    function extractRecordsFromJson(obj, collector = []) {
+      if (Array.isArray(obj)) {
+        for (const item of obj) {
+          if (item && typeof item === "object" && !Array.isArray(item)) {
+            collector.push(item);
+          } else {
+            extractRecordsFromJson(item, collector);
+          }
+        }
+      } else if (obj && typeof obj === "object") {
+        const keys = Object.keys(obj).map(k => k.toLowerCase());
+        if (keys.some(k => k.includes("idpel") || k.includes("id_pel"))) {
+          collector.push(obj);
+        }
+        for (const val of Object.values(obj)) {
+          if (val && typeof val === "object") {
+            extractRecordsFromJson(val, collector);
+          }
+        }
+      }
+      return collector;
+    }
+
+    function parseJsonObject(jsonObj, seen, outArr) {
+      const records = extractRecordsFromJson(jsonObj);
+      const idKeys = ["idpel", "id_pel", "id_pelanggan", "nopel"];
+      const latKeys = ["lat", "latitude", "koordinat_x", "koordinat x", "koord_x", "lintang", "x"];
+      const lonKeys = ["lon", "lng", "long", "longitude", "koordinat_y", "koordinat y", "koord_y", "bujur", "y"];
+
+      for (const rec of records) {
+        const lowerMap = {};
+        for (const [k, v] of Object.entries(rec)) {
+          lowerMap[k.trim().toLowerCase()] = v;
+        }
+
+        let idpel = null;
+        for (const k of idKeys) {
+          if (lowerMap[k] !== undefined && lowerMap[k] !== null) {
+            const m = String(lowerMap[k]).match(/\d{12}/);
+            if (m) { idpel = m[0]; break; }
+          }
+        }
+        if (!idpel || seen.has(idpel)) continue;
+
+        let rawX = null, rawY = null;
+        for (const k of latKeys) {
+          if (lowerMap[k] !== undefined && lowerMap[k] !== null && String(lowerMap[k]).trim() !== "") {
+            rawX = parseFloat(String(lowerMap[k]).replace(",", "."));
+            if (!isNaN(rawX)) break;
+          }
+        }
+        for (const k of lonKeys) {
+          if (lowerMap[k] !== undefined && lowerMap[k] !== null && String(lowerMap[k]).trim() !== "") {
+            rawY = parseFloat(String(lowerMap[k]).replace(",", "."));
+            if (!isNaN(rawY)) break;
+          }
+        }
+
+        if (rawX !== null && rawY !== null && !isNaN(rawX) && !isNaN(rawY)) {
+          let lat = null, lon = null;
+          if (rawX >= -11.5 && rawX <= 6.5 && rawY >= 94 && rawY <= 141.5) {
+            lat = rawX; lon = rawY;
+          } else if (rawY >= -11.5 && rawY <= 6.5 && rawX >= 94 && rawX <= 141.5) {
+            lat = rawY; lon = rawX;
+          }
+          if (lat !== null && lon !== null) {
+            seen.add(idpel);
+            outArr.push({ idpel, lat: String(lat), lon: String(lon) });
+          }
+        }
+      }
+    }
+
+    async function handleJsonFiles(files) {
+      if (!files || files.length === 0) return;
+      const seen = new Set();
+      const results = [];
+
+      for (const file of files) {
+        try {
+          const text = await file.text();
+          const jsonObj = JSON.parse(text);
+          parseJsonObject(jsonObj, seen, results);
+        } catch (err) {
+          alert(`Gagal membaca file ${file.name}: format JSON tidak valid.`);
+        }
+      }
+
+      parsedRows = results;
+      tampilkanPreview(results, `dari ${files.length} file JSON`);
+    }
+
+    function parseInputText() {
+      const text = document.getElementById("rawPaste").value.trim();
       const statusEl = document.getElementById("parseStatus");
       const previewWrap = document.getElementById("previewContainer");
-      const tbody = document.getElementById("previewBody");
 
-      parsedRows = [];
-      const seen = new Set();
-
-      if (!text.trim()) {
+      if (!text) {
+        parsedRows = [];
         statusEl.innerHTML = "";
         previewWrap.classList.add("hidden");
         return;
+      }
+
+      const seen = new Set();
+      const results = [];
+
+      if (text.startsWith("{") || text.startsWith("[")) {
+        try {
+          const jsonObj = JSON.parse(text);
+          parseJsonObject(jsonObj, seen, results);
+          parsedRows = results;
+          tampilkanPreview(results, "dari teks JSON");
+          return;
+        } catch {}
       }
 
       const lines = text.split(/\r?\n/);
@@ -339,21 +503,41 @@
 
           if (lat >= -11.5 && lat <= 6.5 && lon >= 94 && lon <= 141.5 && !seen.has(idpel)) {
             seen.add(idpel);
-            parsedRows.push({ idpel, lat: String(lat), lon: String(lon) });
+            results.push({ idpel, lat: String(lat), lon: String(lon) });
           }
         }
       }
 
-      if (parsedRows.length === 0) {
-        statusEl.innerHTML = `<div class="alert alert-warn">⚠️ Belum ada pasangan IDPEL (12 digit) & Koordinat valid yang terdeteksi.</div>`;
+      parsedRows = results;
+      tampilkanPreview(results, "dari copas tabel");
+    }
+
+    function tampilkanPreview(rows, sumber) {
+      const statusEl = document.getElementById("parseStatus");
+      const previewWrap = document.getElementById("previewContainer");
+      const tbody = document.getElementById("previewBody");
+
+      if (rows.length === 0) {
+        statusEl.innerHTML = `<div class="alert alert-warn">⚠️ Tidak ada pasangan IDPEL (12 digit) & Koordinat valid yang terdeteksi (${sumber}).</div>`;
         previewWrap.classList.add("hidden");
       } else {
-        statusEl.innerHTML = `<div class="alert alert-success">✅ Terdeteksi <b>${parsedRows.length}</b> pelanggan dengan koordinat valid!</div>`;
-        tbody.innerHTML = parsedRows.map((r, i) => `
+        statusEl.innerHTML = `<div class="alert alert-success">✅ Terdeteksi <b>${rows.length}</b> pelanggan dengan koordinat valid (${sumber})!</div>`;
+        const previewSlice = rows.slice(0, 200);
+        tbody.innerHTML = previewSlice.map((r, i) => `
           <tr><td>${i + 1}</td><td>${r.idpel}</td><td>${r.lat}</td><td>${r.lon}</td></tr>
-        `).join("");
+        `).join("") + (rows.length > 200 ? `<tr><td colspan="4" style="text-align:center;color:#666;">... dan ${rows.length - 200} data lainnya siap diupload/didownload ...</td></tr>` : "");
         previewWrap.classList.remove("hidden");
       }
+    }
+
+    function downloadParsedJson() {
+      if (parsedRows.length === 0) return;
+      const exportData = parsedRows.map(r => ({
+        "IDPEL": r.idpel,
+        "KOORDINAT X": r.lat,
+        "KOORDINAT Y": r.lon
+      }));
+      triggerJsonDownload(exportData, `koordinat_parsed_${getTanggalStr()}.json`);
     }
 
     async function uploadKoordinat() {
@@ -367,30 +551,84 @@
       btn.disabled = true;
       progWrap.classList.remove("hidden");
 
-      let sukses = 0, gagal = 0;
+      let sukses = 0, gagal = 0, selesai = 0;
       const total = parsedRows.length;
+      const batchSize = 5;
 
-      for (let i = 0; i < total; i++) {
-        const r = parsedRows[i];
-        try {
-          const { error } = await sb
-            .from(TABLE_NAME)
-            .update({ "KOORDINAT X": r.lat, "KOORDINAT Y": r.lon })
-            .eq("IDPEL", r.idpel);
+      for (let i = 0; i < total; i += batchSize) {
+        const chunk = parsedRows.slice(i, i + batchSize);
+        await Promise.all(chunk.map(async (r) => {
+          try {
+            const { error } = await sb
+              .from(TABLE_NAME)
+              .update({ "KOORDINAT X": r.lat, "KOORDINAT Y": r.lon })
+              .eq("IDPEL", r.idpel);
 
-          if (error) gagal++;
-          else sukses++;
-        } catch {
-          gagal++;
-        }
+            if (error) gagal++;
+            else sukses++;
+          } catch {
+            gagal++;
+          }
+          selesai++;
+        }));
 
-        const pct = Math.round(((i + 1) / total) * 100);
+        const pct = Math.round((selesai / total) * 100);
         progBar.style.width = `${pct}%`;
-        progText.textContent = `Memproses ${i + 1} / ${total} (${pct}%) — Sukses: ${sukses}, Gagal: ${gagal}`;
+        progText.textContent = `Memproses ${selesai} / ${total} (${pct}%) — Sukses: ${sukses}, Gagal: ${gagal}`;
       }
 
       btn.disabled = false;
       progText.innerHTML = `<b>🎉 Selesai!</b> Berhasil update: <b>${sukses}</b> | Gagal: <b>${gagal}</b>.`;
+    }
+
+    // ==========================================
+    // DOWNLOAD / BACKUP JSON DARI SUPABASE
+    // ==========================================
+    async function downloadJsonSupabase() {
+      const mode = document.getElementById("modeDownload").value;
+      const btn = document.getElementById("btnDownloadDb");
+      const statusEl = document.getElementById("downloadDbStatus");
+
+      const cols = mode === "koordinat" ? 'IDPEL,"KOORDINAT X","KOORDINAT Y"' : "*";
+      const filePrefix = mode === "koordinat" ? "dataplg3_koordinat" : "dataplg3_full";
+
+      btn.disabled = true;
+      btn.textContent = "⏳ Mengambil data dari Supabase...";
+      statusEl.innerHTML = "Memulai pengambilan data...";
+
+      try {
+        let allRows = [];
+        let start = 0;
+        const batchSize = 1000;
+
+        while (true) {
+          const { data, error } = await sb
+            .from(TABLE_NAME)
+            .select(cols)
+            .range(start, start + batchSize - 1);
+
+          if (error) throw error;
+          if (!data || data.length === 0) break;
+
+          allRows = allRows.concat(data);
+          statusEl.innerHTML = `⏳ Mengambil data... terkumpul <b>${allRows.length.toLocaleString("id-ID")}</b> baris.`;
+
+          if (data.length < batchSize) break;
+          start += batchSize;
+        }
+
+        if (allRows.length === 0) {
+          statusEl.innerHTML = `<div class="alert alert-warn" style="margin-top:8px;">⚠️ Data di tabel kosong.</div>`;
+        } else {
+          triggerJsonDownload(allRows, `${filePrefix}_${getTanggalStr()}.json`);
+          statusEl.innerHTML = `<div class="alert alert-success" style="margin-top:8px;">✅ Berhasil mengunduh <b>${allRows.length.toLocaleString("id-ID")}</b> baris ke file JSON!</div>`;
+        }
+      } catch (err) {
+        statusEl.innerHTML = `<div class="alert alert-err" style="margin-top:8px;">❌ Gagal mengunduh: ${err.message}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "📥 Download JSON dari Supabase";
+      }
     }
   </script>
 </body>
