@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Info Data & Lokasi Pelanggan</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary: #0f62fe;
+      --primary-hover: #0353e9;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #161616;
+      --muted: #525252;
+      --border: #dde1e6;
+      --success-bg: #defbe6;
+      --success-text: #0e6027;
+      --warn-bg: #fcf4d6;
+      --warn-text: #8e6a00;
+      --err-bg: #fff1f1;
+      --err-text: #da1e28;
+    }
+
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 900px; margin: 0 auto; }
+
+    header { text-align: center; margin-bottom: 20px; }
+    header h1 { margin: 0 0 6px; font-size: 1.5rem; color: #0b3d91; }
+    header p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab-btn {
+      flex: 1; padding: 12px; border: 1px solid var(--border); background: var(--card);
+      border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.95rem;
+      transition: 0.2s; color: var(--muted);
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+    }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; margin-bottom: 12px; }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--muted); }
+    select, input, textarea {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+      border-radius: 6px; font-size: 0.95rem; outline: none;
+    }
+    select:focus, input:focus, textarea:focus { border-color: var(--primary); }
+
+    .btn {
+      width: 100%; padding: 12px; border: none; border-radius: 6px;
+      background: var(--primary); color: #fff; font-weight: 600; font-size: 0.95rem;
+      cursor: pointer; transition: 0.2s; display: inline-block; text-align: center; text-decoration: none;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn:disabled { background: #a6c8ff; cursor: not-allowed; }
+    .btn-map { background: #198038; margin-top: 12px; }
+    .btn-map:hover { background: #0e6027; }
+
+    .alert { padding: 12px 14px; border-radius: 6px; font-size: 0.9rem; margin-bottom: 14px; }
+    .alert-info { background: #edf5ff; color: #0043ce; border: 1px solid #d0e2ff; }
+    .alert-success { background: var(--success-bg); color: var(--success-text); }
+    .alert-warn { background: var(--warn-bg); color: var(--warn-text); }
+    .alert-err { background: var(--err-bg); color: var(--err-text); }
+
+    .result-item {
+      border: 1px solid var(--border); border-radius: 8px; margin-bottom: 12px; overflow: hidden;
+      background: #fff;
+    }
+    .result-header {
+      padding: 12px 16px; background: #f8f9fa; font-weight: 600; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .result-body { padding: 14px 16px; border-top: 1px solid var(--border); display: none; }
+    .result-item.open .result-body { display: block; }
+
+    .info-row {
+      display: grid; grid-template-columns: 160px 1fr; padding: 5px 0;
+      border-bottom: 1px dashed #eee; font-size: 0.9rem; gap: 8px;
+    }
+    .info-key { font-weight: 600; color: var(--muted); }
+    .info-val { word-break: break-word; }
+
+    .hidden { display: none !important; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 10px; }
+    th, td { border: 1px solid var(--border); padding: 8px; text-align: left; }
+    th { background: #f4f6f9; }
+    .table-wrap { max-height: 240px; overflow-y: auto; margin-bottom: 12px; }
+
+    .progress-wrap { width: 100%; background: #e0e0e0; border-radius: 6px; height: 12px; overflow: hidden; margin: 10px 0; }
+    .progress-bar { height: 100%; width: 0%; background: var(--primary); transition: width 0.2s; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>📍 Info Data & Lokasi Pelanggan</h1>
+      <p>Pencarian data master pelanggan (dataplg3) & update koordinat</p>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('cari', this)">🔍 Info & Lokasi</button>
+      <button class="tab-btn" onclick="switchTab('update', this)">🛠️ Update Lokasi (Admin)</button>
+    </div>
+
+    <!-- TAB 1: PENCARIAN -->
+    <div id="tab-cari">
+      <div class="card">
+        <form id="searchForm" onsubmit="cariData(event)">
+          <div class="form-grid">
+            <div>
+              <label for="kategori">🎯 Dasar Pencarian</label>
+              <select id="kategori">
+                <option value="IDPEL">IDPEL</option>
+                <option value="NAMA">NAMA</option>
+                <option value="NOMOR METER">NOMOR METER</option>
+                <option value="SEMUA KOLOM">SEMUA KOLOM</option>
+              </select>
+            </div>
+            <div>
+              <label for="kataKunci">🔍 Kata Kunci</label>
+              <input type="text" id="kataKunci" placeholder="Contoh: 1302975 atau nama pelanggan..." required />
+            </div>
+          </div>
+          <button type="submit" id="btnCari" class="btn">⚡ Cari Data</button>
+        </form>
+      </div>
+
+      <div id="statusCari"></div>
+      <div id="hasilCari"></div>
+    </div>
+
+    <!-- TAB 2: UPDATE LOKASI ADMIN -->
+    <div id="tab-update" class="hidden">
+      <div id="adminLock" class="card">
+        <label for="adminPwd">🔒 Masukkan Password Admin</label>
+        <input type="password" id="adminPwd" placeholder="Password..." style="margin-bottom: 10px;" />
+        <button class="btn" onclick="cekPassword()">Buka Menu Update</button>
+        <div id="pwdError" style="margin-top: 10px;"></div>
+      </div>
+
+      <div id="adminPanel" class="card hidden">
+        <div class="alert alert-info">
+          <b>Cara pakai:</b> Di Back Office ubah tampilan ke <b>100 / page</b>, blok baris tabel → <b>Ctrl+C</b>,
+          lalu <b>Ctrl+V</b> di kotak bawah ini. Bisa langsung paste beberapa halaman sekaligus.
+        </div>
+
+        <label for="rawPaste">📋 Tempel (Paste) Data Tabel Back Office:</label>
+        <textarea id="rawPaste" rows="8" placeholder="524050160368&#9;202612&#9;HBABCKB&#9;087&#9;00&#9;-7.688829&#9;110.5496598..." oninput="parseBackOffice()"></textarea>
+
+        <div id="parseStatus" style="margin-top: 12px;"></div>
+        <div id="previewContainer" class="hidden">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>No</th><th>IDPEL</th><th>KOORDINAT X (Lat)</th><th>KOORDINAT Y (Lon)</th></tr>
+              </thead>
+              <tbody id="previewBody"></tbody>
+            </table>
+          </div>
+          <button id="btnUpload" class="btn" onclick="uploadKoordinat()">🚀 Upload & Update Koordinat ke Supabase</button>
+          <div id="uploadProgressWrap" class="hidden">
+            <div class="progress-wrap"><div id="uploadProgressBar" class="progress-bar"></div></div>
+            <div id="uploadStatusText" style="font-size: 0.85rem; color: var(--muted);"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // KONFIGURASI SUPABASE
+    // ==========================================
+    const SUPABASE_URL = "https://wnzedfyiublmzmjkzsrq.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_g1WlECVLkTdNBMwL2QxWlA_gOu6l4VR";
+    const TABLE_NAME = "dataplg3";
+    const ADMIN_PWD = "Tlg@1234";
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let parsedRows = [];
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("tab-cari").classList.toggle("hidden", tab !== "cari");
+      document.getElementById("tab-update").classList.toggle("hidden", tab !== "update");
+    }
+
+    // ==========================================
+    // FUNGSI PENCARIAN
+    // ==========================================
+    async function cariData(e) {
+      e.preventDefault();
+      const kategori = document.getElementById("kategori").value;
+      const kunci = document.getElementById("kataKunci").value.trim();
+      const btnCari = document.getElementById("btnCari");
+      const statusEl = document.getElementById("statusCari");
+      const hasilEl = document.getElementById("hasilCari");
+
+      if (!kunci) return;
+
+      btnCari.disabled = true;
+      btnCari.textContent = "⏳ Mencari di Database...";
+      statusEl.innerHTML = "";
+      hasilEl.innerHTML = "";
+
+      try {
+        let query = sb.from(TABLE_NAME).select("*").limit(50);
+
+        if (kategori === "IDPEL") {
+          query = query.ilike("IDPEL", `%${kunci}%`);
+        } else if (kategori === "NAMA") {
+          query = query.ilike("NAMA", `%${kunci}%`);
+        } else if (kategori === "NOMOR METER") {
+          query = query.ilike("NOMORKWH", `%${kunci}%`);
+        } else {
+          query = query.or(`IDPEL.ilike.%${kunci}%,NAMA.ilike.%${kunci}%,ALAMAT.ilike.%${kunci}%,NOMORKWH.ilike.%${kunci}%`);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        if (!data || data.length === 0) {
+          statusEl.innerHTML = `<div class="alert alert-err">❌ Data tidak ditemukan. Cek kembali kata kunci Anda.</div>`;
+        } else {
+          statusEl.innerHTML = `<div class="alert alert-success">✅ Berhasil! Ditemukan <b>${data.length}</b> data:</div>`;
+          renderHasil(data);
+        }
+      } catch (err) {
+        statusEl.innerHTML = `<div class="alert alert-err">❌ Gagal mengambil data: ${err.message}</div>`;
+      } finally {
+        btnCari.disabled = false;
+        btnCari.textContent = "⚡ Cari Data";
+      }
+    }
+
+    function renderHasil(data) {
+      const hasilEl = document.getElementById("hasilCari");
+      const autoOpen = data.length === 1 ? "open" : "";
+
+      hasilEl.innerHTML = data.map((row, idx) => {
+        const idpel = row["IDPEL"] || "Detail";
+        const nama = row["NAMA"] ? ` - ${row["NAMA"]}` : "";
+
+        let fieldsHtml = "";
+        for (const [k, v] of Object.entries(row)) {
+          if (v !== null && String(v).trim() !== "") {
+            fieldsHtml += `
+              <div class="info-row">
+                <div class="info-key">${k}</div>
+                <div class="info-val">${v}</div>
+              </div>`;
+          }
+        }
+
+        // Validasi koordinat (otomatis deteksi jika X & Y tertukar)
+        let lat = null, lon = null;
+        const kx = row["KOORDINAT X"];
+        const ky = row["KOORDINAT Y"];
+        if (kx && ky) {
+          const numX = parseFloat(String(kx).replace(",", "."));
+          const numY = parseFloat(String(ky).replace(",", "."));
+          if (!isNaN(numX) && !isNaN(numY)) {
+            if (numX >= -11.5 && numX <= 6.5 && numY >= 94 && numY <= 141.5) {
+              lat = numX; lon = numY;
+            } else if (numY >= -11.5 && numY <= 6.5 && numX >= 94 && numX <= 141.5) {
+              lat = numY; lon = numX;
+            }
+          }
+        }
+
+        const mapHtml = (lat !== null && lon !== null)
+          ? `<a class="btn btn-map" href="https://www.google.com/maps/search/?api=1&query=${lat},${lon}" target="_blank">📍 Buka Lokasi di Google Maps (${lat}, ${lon})</a>`
+          : `<div class="alert alert-warn" style="margin-top:12px; margin-bottom:0;">⚠️ Data koordinat lokasi belum valid atau kosong.</div>`;
+
+        return `
+          <div class="result-item ${autoOpen}" id="item-${idx}">
+            <div class="result-header" onclick="document.getElementById('item-${idx}').classList.toggle('open')">
+              <span>👤 ${idpel}${nama}</span>
+              <span>▼</span>
+            </div>
+            <div class="result-body">
+              ${fieldsHtml}
+              ${mapHtml}
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    // ==========================================
+    // FUNGSI ADMIN & UPDATE LOKASI
+    // ==========================================
+    function cekPassword() {
+      const val = document.getElementById("adminPwd").value;
+      if (val === ADMIN_PWD) {
+        document.getElementById("adminLock").classList.add("hidden");
+        document.getElementById("adminPanel").classList.remove("hidden");
+      } else {
+        document.getElementById("pwdError").innerHTML = `<div class="alert alert-err">Password salah!</div>`;
+      }
+    }
+
+    function parseBackOffice() {
+      const text = document.getElementById("rawPaste").value;
+      const statusEl = document.getElementById("parseStatus");
+      const previewWrap = document.getElementById("previewContainer");
+      const tbody = document.getElementById("previewBody");
+
+      parsedRows = [];
+      const seen = new Set();
+
+      if (!text.trim()) {
+        statusEl.innerHTML = "";
+        previewWrap.classList.add("hidden");
+        return;
+      }
+
+      const lines = text.split(/\r?\n/);
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+
+        const idMatch = line.match(/\b(\d{12})\b/);
+        const latMatch = line.match(/(-\d{1,2}[.,]\d{4,})/);
+        const lonMatch = line.match(/\b(1\d{2}[.,]\d{4,})\b/);
+
+        if (idMatch && latMatch && lonMatch) {
+          const idpel = idMatch[1];
+          const lat = parseFloat(latMatch[1].replace(",", "."));
+          const lon = parseFloat(lonMatch[1].replace(",", "."));
+
+          if (lat >= -11.5 && lat <= 6.5 && lon >= 94 && lon <= 141.5 && !seen.has(idpel)) {
+            seen.add(idpel);
+            parsedRows.push({ idpel, lat: String(lat), lon: String(lon) });
+          }
+        }
+      }
+
+      if (parsedRows.length === 0) {
+        statusEl.innerHTML = `<div class="alert alert-warn">⚠️ Belum ada pasangan IDPEL (12 digit) & Koordinat valid yang terdeteksi.</div>`;
+        previewWrap.classList.add("hidden");
+      } else {
+        statusEl.innerHTML = `<div class="alert alert-success">✅ Terdeteksi <b>${parsedRows.length}</b> pelanggan dengan koordinat valid!</div>`;
+        tbody.innerHTML = parsedRows.map((r, i) => `
+          <tr><td>${i + 1}</td><td>${r.idpel}</td><td>${r.lat}</td><td>${r.lon}</td></tr>
+        `).join("");
+        previewWrap.classList.remove("hidden");
+      }
+    }
+
+    async function uploadKoordinat() {
+      if (parsedRows.length === 0) return;
+
+      const btn = document.getElementById("btnUpload");
+      const progWrap = document.getElementById("uploadProgressWrap");
+      const progBar = document.getElementById("uploadProgressBar");
+      const progText = document.getElementById("uploadStatusText");
+
+      btn.disabled = true;
+      progWrap.classList.remove("hidden");
+
+      let sukses = 0, gagal = 0;
+      const total = parsedRows.length;
+
+      for (let i = 0; i < total; i++) {
+        const r = parsedRows[i];
+        try {
+          const { error } = await sb
+            .from(TABLE_NAME)
+            .update({ "KOORDINAT X": r.lat, "KOORDINAT Y": r.lon })
+            .eq("IDPEL", r.idpel);
+
+          if (error) gagal++;
+          else sukses++;
+        } catch {
+          gagal++;
+        }
+
+        const pct = Math.round(((i + 1) / total) * 100);
+        progBar.style.width = `${pct}%`;
+        progText.textContent = `Memproses ${i + 1} / ${total} (${pct}%) — Sukses: ${sukses}, Gagal: ${gagal}`;
+      }
+
+      btn.disabled = false;
+      progText.innerHTML = `<b>🎉 Selesai!</b> Berhasil update: <b>${sukses}</b> | Gagal: <b>${gagal}</b>.`;
+    }
+  </script>
+</body>
+</html>
